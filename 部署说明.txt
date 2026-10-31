@@ -1,0 +1,9 @@
+线上部署包（保持现有模型，不重新训练）
+1. 将本文件夹内 app.py、app.js、index.html、style.css、requirements.txt、render.yaml、phishing_subject_body_v3.joblib 上传到一个 GitHub 仓库根目录。
+2. Render 登录后，New > Blueprint，选择仓库并检查免费服务配置；也可以 New > Web Service 手动设置。
+3. 手动配置：Python 3；Build Command: pip install -r requirements.txt；Start Command: python app.py；Instance: Free；环境变量 PYTHON_VERSION=3.12.8；Health Check: /health。
+4. 部署成功后用 Render 分配的 https 网址访问。不需要保持个人电脑开机。
+5. 免费服务闲置15分钟后可能休眠，再次访问启动约一分钟。适用于毕设演示，非生产安全服务。
+6. 不要上传原始训练邮件、测试预测CSV、虚拟环境、账号密码。此包只含运行必需文件和配置。
+7. 上线后填写的邮件会送到托管服务器；应用不保存输入正文。请用无敏感信息的示例测试。
+8. 本地验证通过不代表云端已上线。需云端构建成功并检查分类功能。
