@@ -57,8 +57,10 @@ class Handler(BaseHTTPRequestHandler):
             subject = re.sub(r'\s+', ' ', data.get('subject','')).strip()
             if not body:
                 return self.reply(400, {'error': 'Please enter the email body first.'})
-            if len(body) > 50_000 or len(subject)>500:
-                return self.reply(400, {'error': 'Please limit the email to 50,000 characters.'})
+            if len(subject) > 500:
+                return self.reply(400, {'error': 'Please limit the email subject to 500 characters.'})
+            if len(body) > 50_000:
+                return self.reply(400, {'error': 'Please limit the email body to 50,000 characters.'})
             text = ' '.join(('Subject: '+subject+' Body: '+body).split())
             vectoriser = MODEL.named_steps['tfidf']
             meaningful = any(token in vectoriser.vocabulary_ and token not in {'subject','body','subject body'} for token in vectoriser.build_analyzer()(subject+' '+body))
@@ -83,3 +85,4 @@ if __name__ == '__main__':
         pass
     finally:
         server.server_close()
+
