@@ -1,141 +1,163 @@
-const form = document.querySelector('#form');
-const text = document.querySelector('#text');
-const subject = document.querySelector('#subject');
-const submit = document.querySelector('#submit');
-const clear = document.querySelector('#clear');
-const result = document.querySelector('#result');
-const error = document.querySelector('#error');
-const count = document.querySelector('#count');
-
-const REQUEST_TIMEOUT_MS = 20_000;
-let activeRequest = null;
-let hasOutcome = false;
-
-function showMessage(heading, description) {
+const $ = id => document.getElementById(id);
+const subject = $('subject'), body = $('text'), result = $('result');
+const initial = result.innerHTML;
+const sample = 'Hi team, please review the agenda for our meeting tomorrow and bring your project notes.';
+const addition = ' Click here to verify your account and password immediately.';
+let pending;
+function reset() {
+  pending?.abort(); pending=null; document.getElementById("submit").disabled=false;
   result.className = '';
+  result.innerHTML = initial;
+  $('error').textContent = '';
+  $('count').textContent = Array.from(body.value).length.toLocaleString() + ' / 60,000';
+}
+for (const input of [subject, body]) input.oninput = reset;
+$('clear').onclick = () => {subject.value = body.value = ''; reset(); body.focus()};
+for (const id of ['original','changed']) {
+  $(id).onclick = () => {
+    subject.value = 'Project meeting';
+    body.value = sample + (id === 'changed' ? addition : '');
+    reset();
+    $('form').requestSubmit();
+  };
+}
+function add(parent, tag, text, cls='') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = cls;
+  parent.append(node);
+  return node;
+}
+function fmt(n) {
+  return (n > 0 ? '+' : '') + (n && Math.abs(n)<0.0005 ? n.toExponential(2) : n.toFixed(3));
+}
+function checks(hits) {
+  const section=add(result,'section','','checks');
+  add(section,'h3','What to review');
+  add(section,'small','English phrase rules only. These checks do not affect the score.');
+  if (!hits.some(h=>!h[2])) add(section,'p','No matching risk phrases. Other risks may still be present.');
+  for (const [label,quote,context] of hits) {
+    const row=add(section,'div','',context?'row context':'row risk');
+    add(row,'span',label);
+    add(row,'b','“'+quote+'”');
+  }
+  if(hits.some(h=>!h[2])) add(section,'small','Check the wording in context. A warning can mention the same phrases.');
+}
+function show(d) {
   result.replaceChildren();
-  for (const [tag, content] of [['h2', heading], ['p', description]]) {
-    const node = document.createElement(tag);
-    node.textContent = content;
-    result.append(node);
-  }
-}
-
-function setBusy(busy) {
-  submit.disabled = busy;
-  clear.disabled = busy;
-  submit.textContent = busy ? 'Classifying…' : 'Classify email';
-  if (!busy) {
-    const arrow = document.createElement('span');
-    arrow.setAttribute('aria-hidden', 'true');
-    arrow.textContent = ' →';
-    submit.append(arrow);
-  }
-}
-
-function inputChanged() {
-  count.textContent = `${text.value.length.toLocaleString()} / 50,000`;
-  const invalidatesResult = hasOutcome || activeRequest !== null;
-  if (activeRequest) {
-    const previousRequest = activeRequest;
-    activeRequest = null;
-    clearTimeout(previousRequest.timer);
-    previousRequest.controller.abort();
-    setBusy(false);
-  }
-  error.textContent = '';
-  hasOutcome = false;
-  if (invalidatesResult) {
-    showMessage('Text changed', 'The email text has changed. Select Classify email to check the updated text.');
-  }
-}
-
-text.addEventListener('input', inputChanged);
-subject.addEventListener('input', inputChanged);
-
-text.addEventListener('invalid', () => {
-  showMessage('No result yet', 'Please enter the email body before requesting a classification.');
-  error.textContent = 'Please enter the email body first.';
-  hasOutcome = true;
-});
-
-clear.addEventListener('click', () => {
-  if (activeRequest) return;
-  subject.value = '';
-  text.value = '';
-  count.textContent = '0 / 50,000';
-  error.textContent = '';
-  hasOutcome = false;
-  showMessage('Ready when you are', 'Your classification will appear here after you submit the email text.');
-  text.focus();
-});
-
-form.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (activeRequest) return;
-  error.textContent = '';
-  if (!text.value.trim()) {
-    showMessage('No result yet', 'Please enter the email body before requesting a classification.');
-    error.textContent = 'Please enter the email body first.';
-    hasOutcome = true;
+  result.className = d.label;
+  if (d.label === 'insufficient') {
+    add(result,'h2','Not enough information');
+    add(result,'p','Enter a fuller body with at least two different recognised words, including a content word.');
+    checks(d.hits);
     return;
   }
-
-  const request = {controller: new AbortController(), timer: null, timedOut: false};
-  activeRequest = request;
-  hasOutcome = false;
-  setBusy(true);
-  showMessage('Checking your text…', 'Please wait for the classification.');
-  request.timer = setTimeout(() => {
-    request.timedOut = true;
-    request.controller.abort();
-  }, REQUEST_TIMEOUT_MS);
-
+  const phishing = d.label === 'phishing';
+  const title=add(result,'h2',phishing ? 'Likely phishing' : 'Likely legitimate');
+  add(title,'span','Score  '+fmt(d.score),'score');
+  add(result,'h3','Why this result?');
+  const top = phishing ? d.high : d.low;
+  const distinct = top.filter(([term], i) => !top.slice(0,i).some(([other]) => other.split(" ").includes(term) || term.split(" ").includes(other)));
+  const names = distinct.slice(0,2).map(([name])=>'“'+name+'”').join(' and ');
+  const reason = names ? names+' moved the score '+(phishing?'up':'down')+'. ' : '';
+  add(result,'p',reason+'Including all terms and the starting score, the total was '+(phishing?'above zero (phishing).':d.score===0?'zero (legitimate).':'below zero (legitimate).'));
+  if(d.short) add(result,'p','Short message. Important context may be missing.');
+  const grid = add(result,'div','','signals');
+  for (const [title,items,cls] of [['Toward legitimate',d.low,'low'],['Toward phishing',d.high,'high']]) {
+    const col = add(grid,'div','',cls);
+    add(col,'strong',title);
+    if (!items.length) add(col,'div','No highlights');
+    for (const [name,n] of items) add(add(col,'div',name,'row'),'b',fmt(n));
+  }
+  add(result,'small','Selected model terms. Common words still count in the full score.');
+  checks(d.hits);
+  const more = add(result,'details','');
+  add(more,'summary','Full calculation and all model terms');
+  for (const [key,val] of [['Starting score',d.bias],['Terms containing “subject” or “body”',d.markers],['Other negative contributions',d.negative],['Other positive contributions',d.positive],['Final score',d.score]]) {
+    add(add(more,'div',key,'row'),'b',fmt(val));
+  }
+  add(more,'p','Each contribution equals TF-IDF × the weight learned by logistic regression. Add every contribution to the starting score. A positive total predicts phishing. Scores are rounded, not percentages.');
+  add(more,'p','The summary gives word pairs 1.5× priority for selection only. The values shown are unchanged. Common words reflect patterns in training data and cannot prove intent.');
+  const full=add(more,'div','','allterms');
+  full.tabIndex=0;
+  for (const [name,n] of d.parts) add(add(full,'div',name,'row'),'b',fmt(n));
+  add(result,'small','Text only. Sender, links and attachments remain unverified.','limit');
+}
+$('form').onsubmit = async event => {
+  event.preventDefault();
+  if ($('submit').disabled) return;
+  reset();
+  if (!body.value.trim()) { $('error').textContent='Enter the email body first.'; return; }
+  if (Array.from(subject.value).length>500) return $('error').textContent='Subject exceeds 500 characters.';
+  if (Array.from(body.value).length>60000) return $('error').textContent='Body exceeds 60,000 characters.';
+  const controller=pending=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),20000);
+  $('submit').disabled=true;
+  result.textContent='Analysing the message…';
   try {
-    const response = await fetch('/api/classify', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({subject: subject.value, body: text.value}),
-      signal: request.controller.signal
-    });
-    const data = await response.json();
-    // An older response must never replace the state of a newer input or request.
-    if (activeRequest !== request) return;
-    if (!response.ok) throw new Error(data.error || 'Classification failed.');
-
-    const views = {
-      phishing: ['!', 'Classified as phishing', 'The model found patterns associated with phishing emails. Verify the request through a trusted channel before taking action.'],
-      legitimate: ['✓', 'Classified as legitimate', 'The model classified this text as legitimate. This does not confirm the sender’s identity or the safety of links and attachments.'],
-      insufficient: ['○', 'Not enough information', 'The model could not recognise enough vocabulary to classify this text. Try a complete email subject and body.']
-    };
-    const view = views[data.label];
-    if (!view) throw new Error('Unexpected response.');
-    result.className = data.label;
-    result.replaceChildren();
-    for (const [tag, content, className] of [['div', view[0], 'result-icon'], ['h2', view[1], ''], ['p', view[2], '']]) {
-      const node = document.createElement(tag);
-      node.textContent = content;
-      if (className) node.className = className;
-      result.append(node);
-    }
-    if (data.short) {
-      const note = document.createElement('p');
-      note.textContent = 'This text is very short. Important context may be missing.';
-      result.append(note);
-    }
-    hasOutcome = true;
-  } catch (failure) {
-    if (activeRequest !== request) return;
-    error.textContent = request.timedOut
-      ? 'The request timed out after 20 seconds. Please try again.'
-      : failure.message || 'Could not connect. Check that the application is running.';
-    showMessage('No result yet', 'Please correct the error and try again.');
-    hasOutcome = true;
+    const response=await fetch('/api/classify',{method:'POST',signal:controller.signal,
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({subject:subject.value,body:body.value})});
+    const data=await response.json();
+    if (pending!==controller) return;
+    if (!response.ok) throw new Error(data.error);
+    show(data);
+  } catch(e) {
+    if(pending!==controller) return;
+    const timedOut=controller.signal.aborted;
+    reset();
+    $('error').textContent=timedOut?'Request timed out after 20 seconds. Please try again.':e.message;
   } finally {
-    clearTimeout(request.timer);
-    if (activeRequest === request) {
-      activeRequest = null;
-      setBusy(false);
+    clearTimeout(timer);
+    if(pending===controller){pending=null;$('submit').disabled=false;}
+  }
+};
+
+function route(){
+  const links=document.querySelectorAll('nav a');
+  const current=Array.from(links).find(a=>a.hash===location.hash)||links[0];
+  for(const link of links){
+    $(link.hash.slice(1)).hidden=link!==current;
+    if(link===current) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+  document.title=current.textContent+' · Phishing Email Classification';
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',route);
+route();
+
+async function evaluation(){
+  const response=await fetch('/evaluation.json');
+  if(!response.ok) throw new Error();
+  const {matrix,cases,sha256}=await response.json();
+  const [[tn,fp],[fn,tp]]=matrix;
+  const total=tn+fp+fn+tp;
+  const labels=['Legitimate','Phishing'];
+  $('lead').textContent=(tn+tp)+' of '+total+' emails classified correctly · '+fn+' missed phishing emails · '+fp+' false alarms';
+  for(const [title,num,den] of [['Accuracy',tn+tp,total],['Precision',tp,tp+fp],['Recall',tp,tp+fn],['F1-score',2*tp,2*tp+fp+fn]]){
+    const stat=add($('metrics'),'div',title);
+    const percent=100*num/den;
+    add(stat,'b',percent.toFixed(2)+'%');
+    add(stat,'span',num+' / '+den);
+    if(title==='Accuracy'){
+      $('accuracy').textContent=percent.toFixed(2)+'%';
+      $('project').value=percent;
     }
   }
-});
+  matrix.forEach((row,i)=>{
+    const tr=add($('matrix'),'tr','');
+    add(tr,'td',labels[i]);
+    row.forEach((n,j)=>add(tr,'td',String(n),i===j?'good':n?'miss':''));
+  });
+  for(const c of cases){
+    const tr=add($('cases'),'tr','');
+    add(tr,'td',c.id);
+    add(tr,'td',labels[c.actual]);
+    add(tr,'td',labels[c.pred],c.actual===c.pred?'good':'miss');
+    add(tr,'td',fmt(c.score));
+  }
+  $('hash').textContent='SHA-256 '+sha256;
+  $('evidence').hidden=false;
+}
+evaluation().catch(()=>{$('lead').textContent='Saved results unavailable. Reload to try again.'});
+

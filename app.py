@@ -7,12 +7,38 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import joblib
+from explanation import highlights, indicators, COMMON
 
 ROOT = Path(__file__).resolve().parent
 MODEL = joblib.load(ROOT / 'phishing_subject_body_v3.joblib')
 HOST, PORT = '0.0.0.0', int(os.environ.get('PORT', '8767'))
 ORIGIN = os.environ.get('RENDER_EXTERNAL_URL', f'http://127.0.0.1:{PORT}').rstrip('/')
+TF = MODEL.named_steps['tfidf']
+LR = MODEL.named_steps['classifier']
+TERMS = TF.get_feature_names_out()
 
+
+def classify(subject, body):
+    # Web input guard only. Never change tokens passed to the saved pipeline.
+    tokens = set(TF.build_tokenizer()(body.lower())).intersection(TF.vocabulary_)
+    if len(tokens) < 2 or not tokens.difference(COMMON, {'subject', 'body'}):
+        return {'label': 'insufficient', 'hits': indicators(subject, body)}
+    text = ' '.join(('Subject: '+subject+' Body: '+body).split())
+    x = TF.transform([text])
+    parts = sorted(((str(TERMS[i]), float(value * LR.coef_[0, i]))
+                    for i, value in zip(x.indices, x.data)), key=lambda pair: pair[1])
+    # Keep the training format in the calculation but separate its field markers.
+    words, markers = [], []
+    for term, impact in parts:
+        target = markers if {'subject', 'body'}.intersection(term.split()) else words
+        target.append((term, impact))
+    score = float(LR.decision_function(x)[0])
+    return dict(label='phishing' if score > 0 else 'legitimate', short=len(body) < 50,
+                score=score, bias=float(LR.intercept_[0]), markers=sum(v for _, v in markers),
+                negative=sum(v for _, v in words if v < 0),
+                positive=sum(v for _, v in words if v > 0),
+                low=highlights(words, -1), high=highlights(words, 1),
+                hits=indicators(subject, body), parts=parts)
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -31,6 +57,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         files = {'/': ('index.html', 'text/html; charset=utf-8'), '/style.css': ('style.css', 'text/css; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8')}
+        if self.path == '/evaluation.json':
+            return self.reply(200, (ROOT / 'evaluation.json').read_bytes())
         if self.path == '/health':
             return self.reply(200, {'status': 'ok'})
         if self.path not in files:
@@ -53,21 +81,15 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
             if not isinstance(data, dict) or not isinstance(data.get('body'), str) or not isinstance(data.get('subject',''), str):
                 raise ValueError()
-            body = re.sub(r'\s+', ' ', data['body']).strip()
-            subject = re.sub(r'\s+', ' ', data.get('subject','')).strip()
+            if len(data.get('subject', '')) > 500:
+                return self.reply(400, {'error': 'Subject exceeds 500 characters.'})
+            if len(data['body']) > 60_000:
+                return self.reply(400, {'error': 'Body exceeds 60,000 characters.'})
+            body = ' '.join(data['body'].split())
+            subject = ' '.join(data.get('subject', '').split())
             if not body:
                 return self.reply(400, {'error': 'Please enter the email body first.'})
-            if len(subject) > 500:
-                return self.reply(400, {'error': 'Please limit the email subject to 500 characters.'})
-            if len(body) > 50_000:
-                return self.reply(400, {'error': 'Please limit the email body to 50,000 characters.'})
-            text = ' '.join(('Subject: '+subject+' Body: '+body).split())
-            vectoriser = MODEL.named_steps['tfidf']
-            meaningful = any(token in vectoriser.vocabulary_ and token not in {'subject','body','subject body'} for token in vectoriser.build_analyzer()(subject+' '+body))
-            if not meaningful:
-                return self.reply(200, {'label': 'insufficient', 'message': 'The model could not recognise enough vocabulary to classify this text.'})
-            label = int(MODEL.predict([text])[0])
-            return self.reply(200, {'label': 'phishing' if label else 'legitimate', 'short': len(body) < 50})
+            return self.reply(200, classify(subject, body))
         except (ValueError, UnicodeError, TypeError):
             return self.reply(400, {'error': 'The submitted text could not be read.'})
         except Exception:
@@ -75,7 +97,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    local = os.environ.get('LOCAL_DEMO') == '1'
+    server = ThreadingHTTPServer(('127.0.0.1' if local else HOST, PORT), Handler)
+    if local:
+        webbrowser.open(ORIGIN)
     print(f'Email classification prototype: {ORIGIN}', flush=True)
     print('Keep this window open. Press Ctrl+C to stop.', flush=True)
     # Browser opening is intentionally disabled on the hosted server.
@@ -85,4 +110,6 @@ if __name__ == '__main__':
         pass
     finally:
         server.server_close()
+
+
 

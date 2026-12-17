@@ -1,7 +1,48 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email Text Classifier</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
-<body><main><header><span class="mark" aria-hidden="true">✉</span><span>EMAIL TEXT CLASSIFIER</span><span class="badge">Academic prototype</span></header>
-<section class="intro"><p class="eyebrow">CHECK THE MESSAGE</p><h1>Phishing Email<br>Text Classification.</h1><p>Enter the email subject and body to classify it as phishing or legitimate.</p></section>
-<div class="workspace"><section class="card"><form id="form"><label for="subject">Email subject <span class="optional">(optional)</span></label><input id="subject" name="subject" maxlength="500" placeholder="Enter the subject, or leave blank if absent"><div class="field-top"><label for="text">Email body</label><span id="count">0 / 50,000</span></div><textarea id="text" name="text" maxlength="50000" placeholder="Paste the email body here…" required></textarea><div class="actions"><button type="button" id="clear" class="secondary">Clear text</button><button type="submit" id="submit">Classify email <span aria-hidden="true">→</span></button></div><p class="error" id="error" role="alert"></p></form></section>
-<aside class="card result" aria-live="polite" aria-atomic="true"><p class="eyebrow">CLASSIFICATION RESULT</p><div id="result"><div class="result-icon">○</div><h2>Ready when you are</h2><p>Your classification will appear here after you submit the email text.</p></div></aside></div>
-<footer><p><strong>A classification, not a safety guarantee.</strong> This prototype checks submitted text only; it does not verify senders, links or attachments.</p><p class="privacy">Submitted text is sent to the hosting server for classification and is not saved by this application. Please remove personal or confidential information before submitting.</p><p class="author">Developed by Shu Heng · A207381<br>Final Year Project · FTSM, Universiti Kebangsaan Malaysia</p></footer></main></body></html>
+<body><main><header><span class="mark" aria-hidden="true">✉</span><span>EMAIL TEXT CLASSIFIER</span><span class="badge">Academic prototype</span></header><nav><a href="#classifier">Email Classifier</a><a href="#information">Model Information</a><a href="#evaluation">Model Evaluation</a></nav><div id="classifier">
+<section class="intro"><p class="eyebrow">OBJECTIVE 02 &nbsp; / &nbsp; WEB PROTOTYPE</p><h1>Phishing Email Classification</h1><p>Enter the email subject and body to classify it as phishing or legitimate.</p></section>
+<div class="workspace"><section class="card"><div class="samples">Compare examples <button type="button" id="original" class="secondary">Meeting</button><button type="button" class="secondary" id="changed">Meeting + account request</button></div><form id="form"><label for="subject">Email subject <span class="optional">(optional · 500 characters max)</span></label><input id="subject" name="subject" placeholder="Enter the subject, or leave blank if absent"><div class="field-top"><label for="text">Email body</label><span id="count">0 / 60,000</span></div><textarea id="text" name="text" placeholder="Paste the email body here…" required></textarea><div class="actions"><button type="button" id="clear" class="secondary">Clear text</button><button type="submit" id="submit">Classify email <span aria-hidden="true">→</span></button></div><p class="error" id="error" role="alert"></p></form></section>
+<aside class="card result" aria-live="polite" aria-atomic="true"><p class="eyebrow">CLASSIFICATION RESULT</p><div id="result"><div class="result-icon">○</div><h2>Ready when you are</h2><p>Classify a message to see which words influenced the result, or try both examples.</p></div></aside></div>
+</div>
+<section id="information" class="report" hidden>
+<p class="eyebrow">OBJECTIVE 01 &nbsp; / &nbsp; TRAINING</p><h1>Model Information</h1>
+<p>How does the classifier turn an email into a prediction?</p>
+<div class="pair">
+<article class="card"><h2>Nazario-5 dataset</h2>
+<p>Each email comes with a known label. This lets us check the prediction against the original class.</p>
+<div class="stats"><div>Original<b>3,065</b></div><div>Reviewed<b>3,011</b></div><div>Excluded<b>54</b></div></div>
+<p>Review removed duplicates and set aside unusual or unusable records. The original labels were retained.</p>
+<div class="split"><span>2,412 train</span><span>599 test</span></div>
+<p>Similar messages were grouped before splitting. No recorded group appears in both sets, although some related templates may remain.</p>
+<details><summary>How were similar messages grouped?</summary><p>For bodies with at least 20 words, the grouping process linked messages with a Jaccard similarity of at least 0.80 across sets of three-word sequences. The split used seed 42.</p></details></article>
+<article class="card"><h2>From text to prediction</h2>
+<ol class="steps"><li><b>Prepare the text</b>Combine the optional subject and required body. Collapse repeated whitespace. Exclude labels and record IDs.</li>
+<li><b>Extract TF-IDF features</b>Turn words and word pairs into numbers. Fit the vocabulary only on training emails and reuse it for new messages.</li>
+<li><b>Apply logistic regression</b>Multiply each feature by its learned weight and add the intercept. This lets us trace each term’s contribution.</li>
+<li><b>Read the score</b>Above zero predicts phishing (1). Zero or below predicts legitimate (0). The score is not a percentage.</li></ol>
+<details><summary>Training settings</summary><p>Lowercase · 1–2 word sequences · minimum document frequency 2 · up to 20,000 features · sublinear term frequency · L2 normalisation. Logistic regression uses liblinear, C = 1, seed 42 and up to 1,000 iterations.</p></details></article></div>
+<article class="card strip"><h2>What the webpage adds</h2><p>The body needs two distinct recognised words, including at least one outside the common-word and field-name lists. English phrase checks help the reader review the message independently of the score.</p><p>The body limit increased from 50,000 to 60,000 characters to include record 976 (50,860 characters). The subject limit remains 500.</p><a href="#evaluation">See test results →</a></article></section>
+<section id="evaluation" class="report" hidden>
+<p class="eyebrow">OBJECTIVE 03 &nbsp; / &nbsp; INTERNAL TEST SET</p><h1>Model Evaluation</h1>
+<p id="lead">Loading the saved evaluation…</p>
+<div id="evidence" hidden>
+<div class="stats card" id="metrics"></div>
+<div class="pair">
+<article class="card"><h2>Confusion matrix</h2>
+<table><thead><tr><th>Actual ↓</th><th>Predicted<br>legitimate</th><th>Predicted<br>phishing</th></tr></thead><tbody id="matrix"></tbody></table>
+<p>Phishing is the positive class. The model missed four phishing emails. No legitimate email was flagged in this split.</p>
+<details><summary>How are the metrics calculated?</summary><p>Accuracy counts all correct predictions. Precision asks how many phishing alerts were correct. Recall asks how many phishing emails were detected. F1 is the harmonic mean of precision and recall.</p></details></article>
+<article class="card"><h2>Published benchmark</h2><p>Accuracy with TF-IDF and logistic regression</p>
+<div class="row">This project <b id="accuracy"></b></div><progress id="project" max="100"></progress>
+<div class="row">Al Tawil et al. (2024) <b>97.00%</b></div><progress value="97" max="100"></progress>
+<p>Different evaluation conditions limit direct comparison. This project used a previously inspected internal split. These results cannot establish superiority or predict real-world accuracy.</p>
+<a href="https://doi.org/10.32604/cmc.2024.057279" target="_blank" rel="noreferrer">Read the benchmark paper ↗</a></article></div>
+<article class="card strip"><h2>Correct predictions and missed phishing emails</h2>
+<p>Two correct examples and all four misses from the test set. Record numbers refer to the original CSV.</p>
+<table><thead><tr><th>Record</th><th>Known label</th><th>Prediction</th><th>Score</th></tr></thead><tbody id="cases"></tbody></table>
+<p class="warning"><strong>Why did record 2235 slip through?</strong> “Shutdown” raised the score, but “com” and “yahoo com” lowered it. The total stayed below zero. None of the four misses matched the current risk rules. A clean checklist cannot establish safety.</p>
+<details><summary>Evaluation source and model fingerprint</summary><p>Saved evaluation from evaluate.py using the V3 subject_body.csv test split. This table stays fixed when you classify new messages.</p><code id="hash"></code></details></article>
+</div></section><footer><p><strong>A classification, not a safety guarantee.</strong> This prototype checks submitted text only; it does not verify senders, links or attachments.</p><p class="privacy">Submitted text is sent to the Python server for classification and is not saved by this application. Please remove personal or confidential information before submitting.</p><p class="author">Developed by Shu Heng · A207381<br>Final Year Project · FTSM, Universiti Kebangsaan Malaysia</p></footer></main></body></html>
+
+
