@@ -57,6 +57,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         files = {'/': ('index.html', 'text/html; charset=utf-8'), '/style.css': ('style.css', 'text/css; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8')}
+        if self.path == '/examples.json':
+            return self.reply(200, (ROOT / 'examples.json').read_bytes())
         if self.path == '/evaluation.json':
             return self.reply(200, (ROOT / 'evaluation.json').read_bytes())
         if self.path == '/health':

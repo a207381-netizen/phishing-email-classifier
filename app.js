@@ -112,6 +112,48 @@ $('form').onsubmit = async event => {
   }
 };
 
+let chosen='1572';
+let worked;
+function showExample(id) {
+  chosen=id;
+  for (const option of document.querySelectorAll('[data-case]')) {
+    option.setAttribute('aria-pressed', String(option.dataset.case === id));
+  }
+  $('reveal').setAttribute('aria-expanded','false');
+  $('truth').hidden=true;
+  $('reveal').textContent='Check known label';
+  $('truth').textContent='';
+  if (!worked) return;
+  const c=worked.cases.find(item=>item.id===id);
+  const f=worked.features[id];
+  const impact=f.value*f.weight;
+  const total=f.bias+impact+f.remaining;
+  if (Math.abs(total-c.score)>1e-8 || Number(total>0)!==c.pred) throw new Error('Score mismatch');
+  $('token').textContent='“'+f.term+'”';
+  $('tfvalue').textContent='TF-IDF '+f.value.toFixed(4)+' × weight '+fmt(f.weight)+' = '+fmt(impact);
+  $('dec').textContent='Score '+fmt(c.score);
+  $('total').textContent='Intercept '+fmt(f.bias)+' + selected term ('+fmt(impact)+') + remaining terms ('+fmt(f.remaining)+')';
+  $('prediction').textContent=c.pred===1?'Phishing':'Legitimate';
+  $('example').hidden=false;
+  $('exampleError').hidden=true;
+}
+for(const button of document.querySelectorAll('[data-case]')) {
+  button.onclick=()=>showExample(button.dataset.case);
+}
+document.addEventListener('click',e=>{
+  const a=e.target.closest('a[data-record]');
+  if(a) showExample(a.dataset.record);
+});
+$('reveal').onclick=()=>{
+  const c=worked.cases.find(x=>x.id===chosen);
+  const panel=$('truth');
+  panel.hidden=!panel.hidden;
+  const ok=c.actual===c.pred;
+  panel.className=ok?'good':'miss';
+  panel.textContent='Record '+chosen+' · Known label: '+(c.actual?'phishing':'legitimate')+' · '+(ok?'Correct prediction':'Missed phishing email');
+  $('reveal').setAttribute('aria-expanded',String(!panel.hidden));
+  $('reveal').textContent=panel.hidden?'Check known label':'Hide known label';
+};
 function route(){
   const links=document.querySelectorAll('nav a');
   const current=Array.from(links).find(a=>a.hash===location.hash)||links[0];
@@ -151,13 +193,29 @@ async function evaluation(){
   });
   for(const c of cases){
     const tr=add($('cases'),'tr','');
-    add(tr,'td',c.id);
+    const cell=add(tr,'td','');
+    if (['90','1572','2235'].includes(c.id)) {
+      const link=add(cell,'a',c.id);
+      link.href='#information';
+      link.dataset.record=c.id;
+    } else cell.textContent=c.id;
     add(tr,'td',labels[c.actual]);
     add(tr,'td',labels[c.pred],c.actual===c.pred?'good':'miss');
     add(tr,'td',fmt(c.score));
   }
   $('hash').textContent='SHA-256 '+sha256;
+  $('explainMetrics').textContent='Precision checks the '+(tp+fp)+' alerts: '+tp+' were correct. Recall checks all '+(tp+fn)+' labelled phishing messages: '+fn+' received a legitimate prediction.';
   $('evidence').hidden=false;
+  try {
+    const data=await (await fetch('/examples.json')).json();
+    if(data.sha256!==sha256) throw new Error('Wrong model');
+    worked={features:data.features,cases};
+    showExample(chosen);
+  } catch {
+    $('example').hidden=true;
+    $('exampleError').hidden=false;
+    $('exampleError').textContent='Worked examples unavailable. Check the model files and reload.';
+  }
 }
-evaluation().catch(()=>{$('lead').textContent='Saved results unavailable. Reload to try again.'});
+evaluation().catch(()=>{$('exampleError').textContent='Test records unavailable. Reload to retry.';$('lead').textContent='Saved results unavailable. Reload to try again.'});
 
