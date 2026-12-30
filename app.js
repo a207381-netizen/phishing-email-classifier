@@ -31,6 +31,26 @@ function add(parent, tag, text, cls='') {
 function fmt(n) {
   return (n > 0 ? '+' : '') + (n && Math.abs(n)<0.0005 ? n.toExponential(2) : n.toFixed(3));
 }
+const cutoff = 2.04;
+const levels = ['Strongly leans legitimate', 'Slightly leans legitimate',
+                'Slightly leans phishing', 'Strongly leans phishing'];
+function band(score) {
+  if (score <= -cutoff) return 0;
+  if (score <= 0) return 1;
+  if (score < cutoff) return 2;
+  return 3;
+}
+function showBand(parent, score) {
+  const index = band(score);
+  const panel = add(parent,'div','','band');
+  add(panel,'strong','Level '+(index+1)+' of 4 · '+levels[index]);
+  const scale = add(panel,'div','','scale');
+  scale.setAttribute('aria-hidden','true');
+  for (let i=0; i<4; i++) add(scale,'span',String(i+1),i===index?'active':'');
+  const link=add(panel,'a','How the four levels work');
+  link.href='#levels';
+  link.onclick=()=>{ $('levels').open=true; };
+}
 function checks(hits) {
   const section=add(result,'section','','checks');
   add(section,'h3','What to review');
@@ -55,6 +75,7 @@ function show(d) {
   const phishing = d.label === 'phishing';
   const title=add(result,'h2',phishing ? 'Likely phishing' : 'Likely legitimate');
   add(title,'span','Score  '+fmt(d.score),'score');
+  showBand(result,d.score);
   add(result,'h3','Why this result?');
   const top = phishing ? d.high : d.low;
   const distinct = top.filter(([term], i) => !top.slice(0,i).some(([other]) => other.split(" ").includes(term) || term.split(" ").includes(other)));
@@ -134,6 +155,8 @@ function showExample(id) {
   $('dec').textContent='Score '+fmt(c.score);
   $('total').textContent='Intercept '+fmt(f.bias)+' + selected term ('+fmt(impact)+') + remaining terms ('+fmt(f.remaining)+')';
   $('prediction').textContent=c.pred===1?'Phishing':'Legitimate';
+  $('caseLevel').replaceChildren();
+  showBand($('caseLevel'),c.score);
   $('example').hidden=false;
   $('exampleError').hidden=true;
 }
@@ -163,7 +186,8 @@ function route(){
     else link.removeAttribute('aria-current');
   }
   document.title=current.textContent+' · Phishing Email Classification';
-  window.scrollTo(0,0);
+  if(location.hash==='#levels') $('levels').scrollIntoView();
+  else window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
 route();
@@ -201,7 +225,7 @@ async function evaluation(){
     } else cell.textContent=c.id;
     add(tr,'td',labels[c.actual]);
     add(tr,'td',labels[c.pred],c.actual===c.pred?'good':'miss');
-    add(tr,'td',fmt(c.score));
+    add(tr,'td',fmt(c.score)+' · L'+(band(c.score)+1));
   }
   $('hash').textContent='SHA-256 '+sha256;
   $('explainMetrics').textContent='Precision checks the '+(tp+fp)+' alerts: '+tp+' were correct. Recall checks all '+(tp+fn)+' labelled phishing messages: '+fn+' received a legitimate prediction.';

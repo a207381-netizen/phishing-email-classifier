@@ -7,7 +7,7 @@
 </nav><div id="classifier" hidden>
 <section class="intro"><p class="eyebrow">OBJECTIVE 02 &nbsp; / &nbsp; WEB PROTOTYPE</p><h1>Phishing Email Classification</h1><p>Paste the email body and add a subject if available. Remove private details before submitting.</p></section>
 <div class="workspace"><section class="card"><div class="samples">Compare examples <button type="button" id="original" class="secondary">Meeting</button><button type="button" class="secondary" id="changed">Meeting + account request</button></div><form id="form"><label for="subject">Email subject <span class="optional">(optional · 500 characters max)</span></label><input id="subject" name="subject" placeholder="Enter the subject, or leave blank if absent"><div class="field-top"><label for="text">Email body</label><span id="count">0 / 60,000</span></div><textarea id="text" name="text" placeholder="Paste the email body here…" required></textarea><div class="actions"><button type="button" id="clear" class="secondary">Clear text</button><button type="submit" id="submit">Classify email <span aria-hidden="true">→</span></button></div><p class="error" id="error" role="alert"></p></form></section>
-<aside class="card result" aria-live="polite" aria-atomic="true"><p class="eyebrow">CLASSIFICATION RESULT</p><div id="result"><div class="result-icon">○</div><h2>Ready when you are</h2><p>Classify a message to see which words influenced the result, or try both examples.</p></div></aside></div>
+<aside class="card result" aria-live="polite" aria-atomic="true"><p class="eyebrow">CLASSIFICATION RESULT</p><div id="result"><div class="result-icon">○</div><h2>Ready when you are</h2><p>Classify a message to see its level from 1 (strongly leans legitimate) to 4 (strongly leans phishing).</p></div></aside></div>
 <div class="flowlink"><a href="#information">← Check a labelled example</a><a href="#evaluation">Review test results →</a></div>
 </div>
 <section id="information" class="report" hidden>
@@ -25,7 +25,7 @@
 <div class="trace">
 <section><h3>1 · TF-IDF</h3><strong id="token"></strong><p id="tfvalue"></p></section>
 <section><h3>2 · Logistic regression</h3><strong id="dec"></strong><p id="total"></p></section>
-<section><h3>3 · Prediction</h3><strong id="prediction"></strong><p>Above zero: phishing.<br>Zero or below: legitimate.</p></section>
+<section><h3>3 · Prediction</h3><strong id="prediction"></strong><p>Above zero: phishing.<br>Zero or below: legitimate.</p><div id="caseLevel"></div></section>
 </div>
 <div class="verdict"><button id="reveal" type="button" aria-expanded="false" aria-controls="truth">Check known label</button><div role="status" id="truth" hidden></div></div>
 <details><summary>Where did these numbers come from?</summary><p>Each case uses the saved subject and body from the internal test partition. One TF-IDF feature is shown. The other terms include field markers. All displayed values are rounded after scoring. These selected cases illustrate the calculation. The full evaluation counts all 599 records.</p></details>
@@ -46,6 +46,11 @@
 <li><b>Apply logistic regression</b>Multiply each feature by its learned weight and add the intercept. This lets us trace each term’s contribution.</li>
 <li><b>Read the score</b>Above zero predicts phishing (1). Zero or below predicts legitimate (0). The score is not a percentage.</li></ol>
 <details><summary>Training settings</summary><p>Lowercase · 1–2 word sequences · minimum document frequency 2 · up to 20,000 features · sublinear term frequency · L2 normalisation. Logistic regression uses liblinear, C = 1, seed 42 and up to 1,000 iterations.</p></details></article></div>
+<details class="card guide" id="levels" open><summary>Four levels of phishing likelihood</summary>
+<p>Zero separates the two predictions. Distance from zero shows how strongly the model favours one side. A legitimate prediction can still miss phishing.</p>
+<div class="ranges"><div>1 · Strongly leans legitimate<b>Score ≤ −2.04</b></div><div>2 · Slightly leans legitimate<b>−2.04 &lt; score ≤ 0</b></div><div>3 · Slightly leans phishing<b>0 &lt; score &lt; 2.04</b></div><div>4 · Strongly leans phishing<b>Score ≥ 2.04</b></div></div>
+<p>We trained five times, keeping similar emails in the same fold. Each of the 2,412 training emails received a score from a model fitted without its fold. The median absolute score was 2.0446, rounded to 2.04 to separate smaller and larger distances. The 599 test emails played no part in choosing this cutoff.</p>
+<p>Errors by level in these training folds were 0/538, 6/632, 11/562 and 0/680. These counts describe this dataset. The levels do not measure the probability that an email is safe.</p></details>
 <article class="card strip"><h2>When the form needs more text</h2><p>The body needs two distinct recognised words, including at least one outside the common-word and field-name lists. English phrase checks help the reader review the message independently of the score.</p><p>The body limit increased from 50,000 to 60,000 characters to include record 976 (50,860 characters). The subject limit remains 500.</p><a href="#evaluation">Check the test split →</a></article></section>
 <section id="evaluation" class="report" hidden>
 <p class="eyebrow">OBJECTIVE 03 &nbsp; / &nbsp; INTERNAL TEST SET</p><h1>Model Evaluation</h1>
@@ -66,7 +71,7 @@
 <a href="https://doi.org/10.32604/cmc.2024.057279" target="_blank" rel="noreferrer">Read the benchmark paper ↗</a></article></div>
 <article class="card strip"><h2>Correct predictions and missed phishing emails</h2>
 <p>Two correct examples and all four misses. Choose a record number to inspect its score on Model Information. Record numbers refer to the original CSV.</p>
-<table><thead><tr><th>Record</th><th>Known label</th><th>Prediction</th><th>Score</th></tr></thead><tbody id="cases"></tbody></table>
+<table><thead><tr><th>Record</th><th>Known label</th><th>Prediction</th><th>Score / level</th></tr></thead><tbody id="cases"></tbody></table>
 <p class="warning"><strong>Why did record 2235 slip through?</strong> “Shutdown” raised the score, but “com” and “yahoo com” lowered it. The total stayed below zero. None of the four misses matched the current risk rules. A clean checklist cannot establish safety.</p>
 <details><summary>Evaluation source and model fingerprint</summary><p>Saved evaluation from evaluate.py using the V3 subject_body.csv test split. This table stays fixed when you classify new messages.</p><code id="hash"></code></details></article>
 <div class="flowlink"><a href="#information">← Review model evidence</a><a href="#classifier">Return to the classifier →</a></div></div></section><footer><p><strong>A classification, not a safety guarantee.</strong> This prototype checks submitted text only; it does not verify senders, links or attachments.</p><p class="privacy">Submitted text is sent to the Python server for classification and is not saved by this application. Please remove personal or confidential information before submitting.</p><p class="author">Developed by Shu Heng · A207381<br>Final Year Project · FTSM, Universiti Kebangsaan Malaysia</p></footer></main></body></html>

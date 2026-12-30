@@ -43,3 +43,15 @@ nav a span{font-size:11px;letter-spacing:.07em;margin-right:4px}
 .flowlink a{color:#175440;font-weight:600;font-size:14px}
 .report table{overflow-wrap:anywhere}
 @media(max-width:840px){.trace{grid-template-columns:1fr}.trace section+section{border-top:1px solid #d3e0d6}.picker button{padding:7px 10px}nav a span{display:block}nav a{flex:1;text-align:center}nav{gap:5px}.choice{display:block}.picker{margin-top:12px}.workspace>*{min-width:0}header{letter-spacing:0;gap:6px}.report td,.report th{min-width:0}.badge{font-size:10px}}
+
+.band{margin:14px 0;font-size:14px;line-height:1.5;text-align:left}
+.scale,.ranges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:10px 0}
+.scale span,.ranges div{padding:7px 2px;text-align:center;background:#e0efe9;color:#174c3c;border-radius:6px;font-size:13px}
+.scale span:nth-child(n+3),.ranges div:nth-child(n+3){background:#fbe7de;color:#893524}
+.scale span.active{background:#185640;color:white;font-weight:700}
+.scale span.active:nth-child(n+3){background:#9a3828}
+.band a{font-size:13px;color:#235f50;text-decoration:underline}
+.guide{margin-top:20px;line-height:1.6;font-size:14px}
+.guide summary{cursor:pointer;font-size:18px;font-weight:600}
+.ranges b{display:block;font-variant-numeric:tabular-nums}
+@media(max-width:800px){.ranges{grid-template-columns:1fr 1fr}}
